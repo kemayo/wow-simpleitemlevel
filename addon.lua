@@ -1039,7 +1039,7 @@ ns:RegisterAddonHook("Baganator", function()
             end
             return true
         end),
-        textInit, {default_position = "top_right", priority = 1}
+        textInit, {corner = "top_right", priority = 1}
     )
     Baganator.API.RegisterCornerWidget("sIlvl: Upgrade", "simpleitemlevel-upgrade",
         onUpdate(function(cornerFrame, item, data, details)
@@ -1059,7 +1059,7 @@ ns:RegisterAddonHook("Baganator", function()
             texture:SetSize(11, 11)
             return texture
         end,
-        {default_position = "top_left", priority = 1}
+        {corner = "top_left", priority = 1}
     )
     Baganator.API.RegisterCornerWidget("sIlvl: Soulbound", "simpleitemlevel-bound",
         onUpdate(function(cornerFrame, item, data, details)
@@ -1070,7 +1070,7 @@ ns:RegisterAddonHook("Baganator", function()
             texture:SetAtlas(ns.soulboundAtlas)
             texture:SetSize(12, 12)
             return texture
-        end, {default_position = "bottom_left", priority = 1}
+        end, {corner = "bottom_left", priority = 1}
     )
     Baganator.API.RegisterCornerWidget("sIlvl: Missing", "simpleitemlevel-missing",
         onUpdate(function(cornerFrame, item, data, details)
@@ -1083,7 +1083,7 @@ ns:RegisterAddonHook("Baganator", function()
             end
             return false
         end),
-        textInit, {default_position = "bottom_right", priority = 2}
+        textInit, {corner = "bottom_right", priority = 2}
     )
 end)
 
