@@ -48,6 +48,7 @@ read_globals = {
     -- API functions
     "C_AddOns",
     "C_Bank",
+    "C_Container",
     "C_Item",
     "C_PaperDollInfo",
     "C_SpecializationInfo",
@@ -80,6 +81,7 @@ read_globals = {
     "GetGuildBankTabInfo",
     "GetGuildBankNumSlots",
     "GetInspectSpecialization",
+    "GetInventoryItemDurability",
     "GetInventoryItemID",
     "GetInventoryItemLink",
     "GetInventoryItemQuality",

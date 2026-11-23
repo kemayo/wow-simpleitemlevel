@@ -80,6 +80,13 @@ else
     ns.CharacterButtonInsetPositions = {}
 end
 
+-- point, x, y, relativePoint, x, y: the bar runs between these
+ns.DurabilityBarAnchors = {
+    BOTTOM = {"BOTTOMLEFT", 2, 2, "BOTTOMRIGHT", -2, 2},
+    TOP = {"TOPLEFT", 2, -2, "TOPRIGHT", -2, -2},
+    LEFT = {"TOPLEFT", 2, -2, "BOTTOMLEFT", 2, 2},
+    RIGHT = {"TOPRIGHT", -2, -2, "BOTTOMRIGHT", -2, 2},
+}
 ns.defaults = {
     -- places
     character = true,
@@ -117,6 +124,9 @@ ns.defaults = {
     positionbound = "BOTTOMLEFT",
     scaleup = 1,
     scalebound = 1,
+    durability = false,
+    durabilitybelow = 100, -- percent
+    positiondurability = "BOTTOM",
 }
 
 function ns:ADDON_LOADED(event, addon)
@@ -228,6 +238,15 @@ local function UpgradeIsUsableNow(details)
     return not (minLevel and minLevel > UnitLevel("player"))
 end
 
+-- Only works for items the player holds
+local function DurabilityFromLocation(location)
+    if location:IsEquipmentSlot() then
+        return GetInventoryItemDurability(location:GetEquipmentSlot())
+    elseif location:IsBagAndSlot() then
+        return C_Container.GetContainerItemDurability(location:GetBagAndSlot())
+    end
+end
+
 -- TODO: this is a good candidate for caching results...
 local function DetailsFromItemInstant(item, itemLevelOverride)
     if not item or item:IsItemEmpty() then return {} end
@@ -267,6 +286,8 @@ local function DetailsFromItem(item, itemLevelOverride)
     end
     if item:IsItemInPlayersControl() then
         local itemLocation = item:GetItemLocation()
+        details.location = itemLocation
+        details.durability, details.maxDurability = DurabilityFromLocation(itemLocation)
         -- this only works on items in our control:
         details.warboundUntilEquip = C_Item.IsBoundToAccountUntilEquip and C_Item.IsBoundToAccountUntilEquip(itemLocation)
         details.bound = C_Item.IsBound(itemLocation)
@@ -285,12 +306,38 @@ local function DetailsFromItem(item, itemLevelOverride)
 end
 ns.DetailsFromItem = DetailsFromItem
 
+local function CreateDurabilityBar(parent)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    bar:SetStatusBarTexture([[Interface\Buttons\WHITE8X8]])
+    bar:SetMinMaxValues(0, 1)
+    bar.background = bar:CreateTexture(nil, "BACKGROUND")
+    bar.background:SetAllPoints()
+    bar.background:SetColorTexture(0, 0, 0, 0.6)
+    bar:Hide()
+    return bar
+end
+local function ShouldShowDurability(details)
+    if not (details.durability and details.maxDurability and details.maxDurability > 0) then
+        return false
+    end
+    return details.durability / details.maxDurability * 100 < db.durabilitybelow
+end
+local function SetDurabilityBarValue(bar, details)
+    local fraction = details.durability / details.maxDurability
+    bar:SetValue(fraction)
+    -- green when full, yellow at half, red when broken
+    if fraction > 0.5 then
+        bar:SetStatusBarColor((1 - fraction) * 2, 1, 0)
+    else
+        bar:SetStatusBarColor(1, fraction * 2, 0)
+    end
+end
+
 ns.frames = {} -- TODO: should I make this a FramePool now?
 local function PrepareItemButton(button, variant)
     if not button.simpleilvl then
         local overlayFrame = CreateFrame("FRAME", nil, button)
         overlayFrame:SetAllPoints()
-        overlayFrame:SetFrameLevel(button:GetFrameLevel() + 1)
         button.simpleilvloverlay = overlayFrame
 
         button.simpleilvl = overlayFrame:CreateFontString(nil, "OVERLAY")
@@ -309,12 +356,16 @@ local function PrepareItemButton(button, variant)
         button.simpleilvlbound:SetAtlas(ns.soulboundAtlas) -- Soulbind-32x32
         button.simpleilvlbound:Hide()
 
+        button.simpleilvldurability = CreateDurabilityBar(overlayFrame)
+
         ns.frames[button] = overlayFrame
     end
     button.simpleilvloverlay.variant = variant or button.simpleilvloverlay.variant
     variant = button.simpleilvloverlay.variant
 
-    button.simpleilvloverlay:SetFrameLevel(button:GetFrameLevel() + 1)
+    -- A child frame draws over its parent's regions, so drop the bar a level to keep the icons on top
+    button.simpleilvloverlay:SetFrameLevel(button:GetFrameLevel() + 2)
+    button.simpleilvldurability:SetFrameLevel(button:GetFrameLevel() + 1)
 
     -- Apply appearance config:
     button.simpleilvl:ClearAllPoints()
@@ -339,6 +390,19 @@ local function PrepareItemButton(button, variant)
     button.simpleilvlbound:ClearAllPoints()
     button.simpleilvlbound:SetPoint(db.positionbound, unpack(ns.PositionOffsets[db.positionbound]))
     button.simpleilvlbound:SetScale(db.scalebound)
+
+    local bar = button.simpleilvldurability
+    local anchor = ns.DurabilityBarAnchors[db.positiondurability] or ns.DurabilityBarAnchors.BOTTOM
+    bar:ClearAllPoints()
+    bar:SetPoint(anchor[1], anchor[2], anchor[3])
+    bar:SetPoint(anchor[4], anchor[5], anchor[6])
+    if db.positiondurability == "LEFT" or db.positiondurability == "RIGHT" then
+        bar:SetOrientation("VERTICAL")
+        bar:SetWidth(3)
+    else
+        bar:SetOrientation("HORIZONTAL")
+        bar:SetHeight(3)
+    end
 end
 ns.PrepareItemButton = PrepareItemButton
 
@@ -349,6 +413,11 @@ local function CleanButton(button, suppress)
     if button.simpleilvlup and not suppress.upgrade then button.simpleilvlup:Hide() end
     if button.simpleilvlmissing and not suppress.missing then button.simpleilvlmissing:Hide() end
     if button.simpleilvlbound and not suppress.bound then button.simpleilvlbound:Hide() end
+    if button.simpleilvldurability and not suppress.durability then
+        button.simpleilvldurability:Hide()
+        -- or a durability change could show the bar on a reused button
+        button.simpleilvldurability.location = nil
+    end
 end
 ns.CleanButton = CleanButton
 
@@ -409,6 +478,15 @@ local function AddBoundToButton(button, details)
         button.simpleilvlbound:Show()
     end
 end
+local function AddDurabilityToButton(button, details)
+    local bar = button.simpleilvldurability
+    bar.location = details.maxDurability and details.location
+    if not (db.durability and ShouldShowDurability(details)) then
+        return bar:Hide()
+    end
+    SetDurabilityBarValue(bar, details)
+    bar:Show()
+end
 local function ShouldShowOnItem(item)
     local quality = item:GetItemQuality() or -1
     if quality < db.quality then
@@ -450,6 +528,7 @@ local function UpdateButtonFromItem(button, item, variant, suppress, extradetail
         if not suppress.level then AddLevelToButton(button, details) end
         if not suppress.upgrade then AddUpgradeToButton(button, details) end
         if not suppress.bound then AddBoundToButton(button, details) end
+        if not suppress.durability then AddDurabilityToButton(button, details) end
         if (variant == "character" or variant == "inspect" or not db.missingcharacter) then
             -- if item.itemID then print("Skipping missing on", item:GetItemLink()) end
             if not (suppress.missing or item.itemID) then
@@ -462,6 +541,20 @@ local function UpdateButtonFromItem(button, item, variant, suppress, extradetail
     return true
 end
 ns.UpdateButtonFromItem = UpdateButtonFromItem
+
+-- Durability changes without an item change, so the hooks above do not see it
+function ns:UPDATE_INVENTORY_DURABILITY()
+    if not (db and db.durability) then return end
+    for button in pairs(ns.frames) do
+        local location = button.simpleilvldurability.location
+        if location and location:IsValid() then
+            local details = {location = location}
+            details.durability, details.maxDurability = DurabilityFromLocation(location)
+            AddDurabilityToButton(button, details)
+        end
+    end
+end
+ns:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
 
 -- One per frame: a container keeps only its latest callback, so sharing one
 -- would drop the other frame's result
@@ -1084,6 +1177,19 @@ ns:RegisterAddonHook("Baganator", function()
             return false
         end),
         textInit, {corner = "bottom_right", priority = 2}
+    )
+    Baganator.API.RegisterCornerWidget("sIlvl: Durability", "simpleitemlevel-durability",
+        onUpdate(function(cornerFrame, item, data, details)
+            if not ShouldShowDurability(data) then return false end
+            SetDurabilityBarValue(cornerFrame, data)
+            return true
+        end),
+        function (itemButton)
+            local bar = CreateDurabilityBar(itemButton)
+            bar:SetOrientation("VERTICAL")
+            bar:SetSize(3, 14)
+            return bar
+        end
     )
 end)
 

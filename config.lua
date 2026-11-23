@@ -340,6 +340,20 @@ function ns:SetupConfig()
         local quality = makeDropdown(frame, "quality", L["Minimum item quality to show"], values, refresh)
         quality:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -4)
 
+        last = makeCheckboxList(frame, {
+            {false, L["Durability"]},
+            {"durability", L["Show a durability bar"], L["Only on items you control; bags and character"]},
+        }, quality, refresh)
+        local durabilitybelow = makeSlider(frame, "durabilitybelow", L["Show when durability is below"], 5, 100, 5, function(value) return ("%d%%"):format(value) end, refresh, true)
+        durabilitybelow:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -4)
+        local edges = {}
+        for k in pairs(ns.DurabilityBarAnchors) do
+            table.insert(edges, {k, L[k]})
+        end
+        table.sort(edges, function(a, b) return a[1] < b[1] end)
+        local positiondurability = makeDropdown(frame, "positiondurability", L["Position of durability bar"], edges, refresh)
+        positiondurability:SetPoint("TOPLEFT", durabilitybelow, "BOTTOMLEFT", 0, -4)
+
         -- Settings.OpenToCategory(myname)
     end
 
