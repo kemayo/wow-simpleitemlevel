@@ -1100,9 +1100,12 @@ ns:RegisterAddonHook("Baganator", function()
     -- true: something to show
     -- false: nothing to show
     -- nil: call this again soon (probably because of item-caching)
+    -- Baganator shows only the first visible widget in a corner, so go last
+    -- to not hide what the user already put there
+    local LAST = math.huge
     local function onUpdate(callback)
         return function(cornerFrame, details)
-            if not details.itemLink then return false end
+            if not (db.bags and details.itemLink) then return false end
             local button = cornerFrame:GetParent():GetParent()
             local item
             -- If we have a container-item, we should use that because it's needed for soulbound detection
@@ -1132,7 +1135,7 @@ ns:RegisterAddonHook("Baganator", function()
             end
             return true
         end),
-        textInit, {corner = "top_right", priority = 1}
+        textInit, {corner = "top_right", priority = LAST}
     )
     Baganator.API.RegisterCornerWidget("sIlvl: Upgrade", "simpleitemlevel-upgrade",
         onUpdate(function(cornerFrame, item, data, details)
@@ -1163,7 +1166,7 @@ ns:RegisterAddonHook("Baganator", function()
             texture:SetAtlas(ns.soulboundAtlas)
             texture:SetSize(12, 12)
             return texture
-        end, {corner = "bottom_left", priority = 1}
+        end, {corner = "bottom_left", priority = LAST}
     )
     Baganator.API.RegisterCornerWidget("sIlvl: Missing", "simpleitemlevel-missing",
         onUpdate(function(cornerFrame, item, data, details)
@@ -1176,7 +1179,7 @@ ns:RegisterAddonHook("Baganator", function()
             end
             return false
         end),
-        textInit, {corner = "bottom_right", priority = 2}
+        textInit, {corner = "bottom_right", priority = LAST}
     )
     Baganator.API.RegisterCornerWidget("sIlvl: Durability", "simpleitemlevel-durability",
         onUpdate(function(cornerFrame, item, data, details)
