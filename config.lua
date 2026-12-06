@@ -201,11 +201,13 @@ do
     end
 end
 local function makeCheckboxList(parent, checkboxes, previous, callback)
+    local controls = {}
     for _, data in ipairs(checkboxes) do
         if data then
             local control
             if data[1] then
                 control = makeCheckbox(parent, data[1], data[2], data[3], data[4], callback)
+                controls[data[1]] = control
             else
                 control = makeTitle(parent, data[2])
             end
@@ -213,7 +215,56 @@ local function makeCheckboxList(parent, checkboxes, previous, callback)
             previous = control
         end
     end
-    return previous
+    return previous, controls
+end
+
+-- Sits to the right of a checkbox control; stores the color as a hex string, and right-click resets to the default
+local function attachColorSwatch(control, key, label, callback)
+    local swatch = CreateFrame("Button", nil, control, "ColorSwatchTemplate")
+    swatch:SetPoint("LEFT", control.Check, "RIGHT", 4, 0)
+    swatch:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    control.Swatch = swatch
+
+    -- nil falls back to the default through the db metatable
+    local function setValue(value)
+        ns.db[key] = value
+        swatch:SetColor(CreateColorFromHexString(ns.db[key]))
+        if callback then callback(key, ns.db[key]) end
+    end
+    swatch:SetScript("OnShow", function(self)
+        ColorSwatchMixin.OnShow(self)
+        self:SetColor(CreateColorFromHexString(ns.db[key]))
+    end)
+    swatch:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            return setValue(nil)
+        end
+        local previous = rawget(ns.db, key)
+        local r, g, b = CreateColorFromHexString(ns.db[key]):GetRGB()
+        ColorPickerFrame:SetupColorPickerAndShow({
+            r = r, g = g, b = b,
+            swatchFunc = function()
+                local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+                setValue(CreateColor(nr, ng, nb, 1):GenerateHexColor())
+            end,
+            cancelFunc = function()
+                setValue(previous)
+            end,
+        })
+    end)
+    swatch:SetScript("OnEnter", function(self)
+        ColorSwatchMixin.OnEnter(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(label)
+        GameTooltip:AddLine(L["Right-click to reset to default"], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    swatch:SetScript("OnLeave", function(self)
+        ColorSwatchMixin.OnLeave(self)
+        GameTooltip:Hide()
+    end)
+
+    return swatch
 end
 
 local function button_onenter(self)
@@ -418,7 +469,7 @@ function ns:SetupConfig()
         local scalebound = makeSlider(frame, "scalebound", L["Size of soulbound indicator"], 0.5, 3, 0.1, nil, refresh, true)
         scalebound:SetPoint("TOPLEFT", positionbound, "BOTTOMLEFT", 0, -4)
 
-        makeCheckboxList(frame, {
+        local _, checkboxes = makeCheckboxList(frame, {
             {false, DISPLAY_HEADER},
             {"itemlevel", SHOW_ITEM_LEVEL, L["Do you want to disable the core feature of this addon? Maybe."]},
             {"upgrades", (L["Flag upgrade items (%s)"]):format(ns.upgradeString)},
@@ -429,6 +480,13 @@ function ns:SetupConfig()
             {"color", L["Color item level by item quality"]},
             isClassic and {"colorborders", L["Color item border by item quality"]},
         }, scalebound, refresh)
+
+        local missingenchants = checkboxes.missingenchants
+        attachColorSwatch(missingenchants, "colorenchant", L["Color of missing enchants indicator"], function(...)
+            ns.UpdateEnchantString()
+            missingenchants.Text:SetText((L["Flag items missing enchants (%s)"]):format(ns.enchantString))
+            refresh(...)
+        end)
     end
 end
 

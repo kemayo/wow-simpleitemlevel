@@ -38,7 +38,9 @@ ns.soulboundAtlas = isClassicNotForever and "AzeriteReady" or "Soulbind-32x32" -
 ns.upgradeAtlas = "poi-door-arrow-up" -- MiniMap-PositionArrowUp?
 ns.upgradeString = CreateAtlasMarkup(ns.upgradeAtlas)
 ns.gemString = CreateAtlasMarkup(isClassicNotForever and "worldquest-icon-jewelcrafting" or "jailerstower-score-gem-tooltipicon") -- Professions-ChatIcon-Quality-Tier5-Cap
-ns.enchantString = RED_FONT_COLOR:WrapTextInColorCode("E")
+function ns.UpdateEnchantString()
+    ns.enchantString = WrapTextInColorCode("E", ns.db.colorenchant)
+end
 ns.Fonts = {
     HighlightSmall = GameFontHighlightSmall,
     Normal = GameFontNormalOutline,
@@ -114,6 +116,7 @@ ns.defaults = {
     bound = true,
     -- display
     color = true,
+    colorenchant = RED_FONT_COLOR:GenerateHexColor(),
     -- Retail has Uncommon, BCC/Classic has Good
     quality = Enum.ItemQuality.Common or Enum.ItemQuality.Standard,
     -- appearance config
@@ -141,6 +144,7 @@ function ns:ADDON_LOADED(event, addon)
         db = _G[myname.."DB"]
         ns.db = db
 
+        ns.UpdateEnchantString()
         ns:SetupConfig()
 
         -- So our upgrade arrows can work reliably when opening inventories
